@@ -20,25 +20,25 @@ EOF
 
 BOARD=$(cat /etc/hostname)
 
-# Create a partition(exfat) to save record videos
+# Expand overlay partition size and create vides partition(exfat)
 [ -d $rec_dir ] || mkdir -p $rec_dir
 os_dev=$(blkid | grep rootfs | grep -oP "/dev/.+(?=p\d+)") || true
-if [ ! -b ${os_dev}p4 ]; then
-        sgdisk -ge $os_dev
-        root_partirion_size=$(parted -s $os_dev unit MiB p | grep -oP "\d+(?=MiB\s*ext4)")
-        root_partirion_size_new=$(( root_partirion_size + $rootfs_reserved_space ))
-        cat << EOF | parted ---pretend-input-tty $os_dev > /dev/null 2>&1
-resizepart 3 ${root_partirion_size_new}MiB
+if [ ! -b ${os_dev}p5 ]; then
+	sgdisk -ge $os_dev
+	overlay_partirion_size=$(parted -m $os_dev unit MiB print | tail -n 1 | cut -d: -f4 | tr -d 'MiB')
+	overlay_partirion_size_new=$(( overlay_partirion_size + $rootfs_reserved_space ))
+	cat << EOF | parted ---pretend-input-tty $os_dev > /dev/null 2>&1
+resizepart 4 ${overlay_partirion_size_new}MiB
 yes
 EOF
-        resize2fs ${os_dev}p3
-        root_partirion_end=$(parted -s $os_dev p | grep ext4 | tr -s ' ' | cut -d ' ' -f 4)
-        parted -s $os_dev mkpart videos fat32 ${root_partirion_end} 100%
-        mkfs.exfat ${os_dev}p4
+	resize2fs ${os_dev}p4
+	videos_partition_start=$(parted -m $os_dev unit MiB print | tail -n 1 | cut -d: -f3 | tr -d 'MiB')
+	parted -s $os_dev mkpart videos fat32 ${videos_partition_start}MiB 100%
+	mkfs.exfat -L videos ${os_dev}p5
 fi
 # mount /dev/disk/by-partlabel/videos $rec_dir
 if ! grep -Pq "^/dev/[^\t]*\t${rec_dir}\texfat\tdefaults\,nofail\t0\t0" /etc/fstab; then
-	echo -e "${os_dev}p4\t${rec_dir}\texfat\tdefaults,nofail\t0\t0" >> /etc/fstab
+	echo -e "${os_dev}p5\t${rec_dir}\texfat\tdefaults,nofail\t0\t0" >> /etc/fstab
 fi
 
 # Enable dtbo
